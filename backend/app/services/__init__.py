@@ -7,6 +7,7 @@ from .change_detection import (
     ImageValidationError,
     detect_changes,
 )
+from .image_alignment import AlignmentConfig, AlignmentError, AlignmentMetrics, align_images
 
 __all__ = [
     "ChangeDetectionResult",
@@ -14,4 +15,8 @@ __all__ = [
     "DetectionConfig",
     "ImageValidationError",
     "detect_changes",
+    "AlignmentConfig",
+    "AlignmentError",
+    "AlignmentMetrics",
+    "align_images",
 ]
