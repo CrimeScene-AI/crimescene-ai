@@ -8,6 +8,15 @@ __pycache__/
 # Generated analysis artefacts (original evidence is never written here)
 outputs/*
 !outputs/.gitkeep
+runs/
+
+# Local YOLO weights and Ultralytics caches
+models/*
+!models/.gitkeep
+yolo*.pt
+*.onnx
+*.engine
+*.torchscript
 
 # Locally generated synthetic samples
 samples/before/*
