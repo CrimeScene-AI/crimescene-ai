@@ -8,6 +8,13 @@ from .change_detection import (
     detect_changes,
 )
 from .image_alignment import AlignmentConfig, AlignmentError, AlignmentMetrics, align_images
+from .object_detection import (
+    DetectedObject,
+    ObjectDetectionConfig,
+    ObjectDetectionError,
+    ObjectDetectionResult,
+    ObjectDetectionService,
+)
 
 __all__ = [
     "ChangeDetectionResult",
@@ -19,4 +26,9 @@ __all__ = [
     "AlignmentError",
     "AlignmentMetrics",
     "align_images",
+    "DetectedObject",
+    "ObjectDetectionConfig",
+    "ObjectDetectionError",
+    "ObjectDetectionResult",
+    "ObjectDetectionService",
 ]

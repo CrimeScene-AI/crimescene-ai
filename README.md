@@ -29,11 +29,13 @@ has been altered.
 ```
 backend/app/services/change_detection.py  # reusable image-processing service
 backend/app/services/image_alignment.py   # validated Phase 2 registration service
+backend/app/services/object_detection.py  # reusable Phase 3 YOLO service
 backend/tests/                            # built-in unittest test suite
 scripts/generate_test_images.py           # synthetic demonstration inputs
 scripts/run_change_detection.py           # command-line analysis
 samples/before, samples/after              # local synthetic inputs
 outputs/                                   # generated visual analysis only
+models/                                    # local YOLO weights (ignored by Git)
 ```
 
 ## Setup and execution (PowerShell)
@@ -46,6 +48,45 @@ python -m unittest discover -s backend\tests -v
 python scripts\generate_test_images.py
 python scripts\run_change_detection.py
 ```
+
+## Phase 3: YOLO object-detection backend
+
+Phase 3 adds a reusable `ObjectDetectionService` around the Ultralytics Python
+API. It uses pretrained `yolo11n.pt` on CPU by default, loads weights lazily,
+and reuses the loaded model for later predictions made through the same service
+instance. It does not use the Windows-blocked YOLO executable.
+
+Install CPU PyTorch before the remaining project requirements when preparing a
+new environment:
+
+```powershell
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r backend\requirements.txt
+```
+
+The service first reuses an existing `yolo11n.pt` in the project root, then
+checks `models\yolo11n.pt`. Local weights, Ultralytics `runs\`, samples, and
+derived output folders are Git-ignored. It will not download a replacement
+model automatically.
+
+Run one image through the Python API:
+
+```powershell
+python scripts\run_object_detection.py --image samples\before\real_before.jpeg --output-dir outputs\object_detection\before --model yolo11n.pt --confidence 0.25 --imgsz 640 --device cpu
+python scripts\run_object_detection.py --image samples\after\real_after.jpeg --output-dir outputs\object_detection\after --device cpu
+```
+
+Each requested output directory receives only derived files:
+
+- `annotated_image.png` - class-coloured boxes with label and confidence
+- `detections.json` - serialised detections and analysis metadata
+
+The JSON contains image dimensions, model name, inference time, analysis
+status, count, and for each detection: an ID, COCO class ID/name, confidence,
+original-image-pixel `x_min/y_min/x_max/y_max`, centre, width, and height. A
+`no_detections` status is valid and does **not** mean an object was removed.
+Outputs cannot be written into an original image directory or one of its child
+folders.
 
 The final command writes these generated files to `outputs/`:
 
@@ -122,3 +163,9 @@ compression artefacts. A global transform may align one plane better than
 another. Bounding boxes therefore always describe potential visual differences
 for human review, never definitive evidence tampering. YOLO, FastAPI, SQLite,
 PDF reports, and the React frontend are intentionally outside these phases.
+
+Pretrained YOLO11 COCO classes do not cover every forensic object, can miss
+visible items, or can assign an incorrect label. Confidence is a model score,
+not proof of an object's presence, absence, identity, or evidentiary meaning.
+Phase 3 intentionally does not match objects across photographs or classify
+objects as added, removed, or relocated.
