@@ -1,11 +1,11 @@
 # CrimeScene AI
 
-CrimeScene AI is a university project for AI for Forensic Science. Phase 1 is a
-Python image-processing engine that compares two photographs of an already
-aligned scene and highlights **potential visual changes**. It does not perform
-object recognition or prove that evidence has been altered.
+CrimeScene AI is a university project for AI for Forensic Science. Its current
+image-processing engine compares two photographs and highlights **potential
+visual changes**. It does not perform object recognition or prove that evidence
+has been altered.
 
-## Phase 1 capabilities
+## Current capabilities (Phases 1, 2, and 2.1)
 
 - Validates readable PNG, JPG/JPEG, BMP, TIFF images and refuses unequal dimensions.
 - Computes grayscale SSIM, thresholds the difference image, uses morphology to
@@ -13,11 +13,22 @@ object recognition or prove that evidence has been altered.
 - Produces annotated before/after images, a cleaned difference mask, a colour
   heatmap, and a side-by-side comparison.
 - Keeps originals read-only: generated material is written only to `outputs/`.
+- Optionally aligns the after image into the before-image coordinate system with
+  grid-balanced ORB or SIFT features, reciprocal ratio-tested matching, RANSAC,
+  and similarity, affine, or homography model selection.
+- Rejects unsuitable alignment instead of silently comparing an unreliable
+  warp. Checks include feature/match counts, inlier ratio, reprojection error,
+  convex-hull coverage, occupied grid cells, regional residuals, transformation
+  realism, and valid image overlap.
+- Excludes invalid warped borders from SSIM, heatmaps, masks, and contours.
+- Provides optional conservative illumination normalisation, Gaussian smoothing,
+  multi-scale SSIM, Otsu thresholding, and connected-component filtering.
 
 ## Project layout
 
 ```
 backend/app/services/change_detection.py  # reusable image-processing service
+backend/app/services/image_alignment.py   # validated Phase 2 registration service
 backend/tests/                            # built-in unittest test suite
 scripts/generate_test_images.py           # synthetic demonstration inputs
 scripts/run_change_detection.py           # command-line analysis
@@ -43,6 +54,39 @@ The final command writes these generated files to `outputs/`:
 - `difference_heatmap.png`
 - `side_by_side.png`
 
+## Optional automatic alignment (Phases 2 and 2.1)
+
+Alignment is opt-in to retain Phase 1 behaviour. It transforms the after image
+into the coordinate system of the before image; consequently, every reported
+bounding box is `(x, y, width, height)` in **before-image pixel coordinates**.
+The aligned after image is a derived analysis artefact, never original evidence.
+
+```powershell
+python scripts\run_change_detection.py --before samples\before\real_before.jpeg --after samples\after\real_after.jpeg --output-dir outputs\real_optimized_test --align --gaussian-blur 3 --normalize-illumination --multiscale-ssim --threshold-method otsu
+```
+
+Optional parameters keep the existing arguments backward compatible:
+
+```powershell
+python scripts\run_change_detection.py --before .\before.jpg --after .\after.jpg --output-dir .\outputs\case_001 --align --feature-detector sift --alignment-model auto --grid-rows 4 --grid-columns 4 --features-per-cell 180 --minimum-overlap 0.60 --gaussian-blur 3 --multiscale-ssim --threshold 30 --minimum-area 150
+```
+
+When `--align` succeeds, the output directory additionally contains:
+
+- `aligned_after.png` - labelled derived aligned image
+- `feature_matches.png` - reciprocal RANSAC inlier matches (`after` on the left, `before` on the right)
+- `feature_distribution.png` - grid, ratio-filtered matches, and inlier distribution
+- `alignment_overlay.png` - blend in before-image coordinates
+- `valid_overlap_mask.png` - pixels valid after warping; black borders are excluded
+- `heatmap_overlay.png` - derived SSIM heatmap over before-image coordinates
+
+The JSON result includes the detector, selected model, keypoint/good-match
+counts, RANSAC inlier count/ratio, mean reprojection error, convex-hull and grid
+occupancy coverage, regional residual consistency, and valid-overlap ratio.
+When a region consumes a scene-scale part of the valid overlap, the result is
+explicitly marked `inconclusive`; its regions are retained for review rather
+than silently hidden.
+
 To analyse another pair (without ever modifying it), provide explicit paths:
 
 ```powershell
@@ -57,11 +101,24 @@ python scripts\run_change_detection.py --threshold 30 --minimum-area 150
 
 ## Limitations and forensic interpretation
 
-Phase 1 assumes identical camera positions, matching image dimensions, and
-similar lighting. It does not align images, identify semantic objects, infer
-whether something was added/removed/relocated, or distinguish a real scene
-change from shadows, exposure changes, blur, compression artefacts, or camera
-movement. Bounding boxes therefore describe potential visual differences for
-human review, never definitive evidence tampering. Image alignment, YOLO,
-FastAPI, SQLite, PDF reports, and the React frontend are intentionally outside
-this phase.
+Alignment reduces some false positives caused by modest camera movement but it
+cannot solve parallax from three-dimensional scenes, large viewpoint changes,
+occlusion, motion blur, shadows, lighting/exposure changes, or compression
+artefacts. A single affine or homography transform is a scene-wide approximation
+and may align one plane better than another. It does not identify semantic
+objects or infer whether something was added, removed, or relocated.
+
+For the supplied local real pair, Phase 2.1 distributes ORB inliers across 11
+of 16 grid cells (up from the Phase 2 low-coverage cluster) and increases valid
+overlap to `97.82%`. Its preprocessed multi-scale SSIM is `0.3846` and changed
+pixels occupy `59.63%` of valid overlap, compared with Phase 2's `0.1772` and
+`85.61%`. These values are useful diagnostics, not proof of success: the run
+still has a dominant `1214 x 1993` region and is explicitly **inconclusive**.
+It did not successfully localise the intended mug removal.
+
+Alignment cannot solve parallax from three-dimensional scenes, large viewpoint
+changes, occlusion, motion blur, shadows, lighting/exposure changes, or
+compression artefacts. A global transform may align one plane better than
+another. Bounding boxes therefore always describe potential visual differences
+for human review, never definitive evidence tampering. YOLO, FastAPI, SQLite,
+PDF reports, and the React frontend are intentionally outside these phases.
